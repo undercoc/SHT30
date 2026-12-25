@@ -1,0 +1,35 @@
+# Keil编译输出
+Objects/
+Listings/
+build/
+out/
+
+# Keil个人配置与临时文件
+*.uvguix.*
+*.uvgui.*
+*.uvoptx
+*.bak
+*.orig
+
+# 常见编译产物
+*.o
+*.d
+*.axf
+*.crf
+*.dep
+*.lnp
+*.build_log.htm
+
+# 固件输出，建议通过Release发布
+*.hex
+*.bin
+
+# 操作系统与编辑器缓存
+.DS_Store
+Thumbs.db
+desktop.ini
+__pycache__/
+*.pyc
+
+# 本地敏感配置
+secrets.h
