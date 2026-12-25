@@ -1,60 +1,83 @@
 #include "OLED.h"
 #include "Delay.h"
 
-#define OLED_SCK_H()   HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET)
-#define OLED_SCK_L()   HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET)
+/* ---------- 引脚 ---------- */
+#define OLED_W_SCK(v)  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, (v) ? GPIO_PIN_SET : GPIO_PIN_RESET)
+#define OLED_W_MOSI(v) HAL_GPIO_WritePin(GPIOA, GPIO_PIN_7, (v) ? GPIO_PIN_SET : GPIO_PIN_RESET)
+#define OLED_W_CS(v)   HAL_GPIO_WritePin(GPIOA, GPIO_PIN_4, (v) ? GPIO_PIN_SET : GPIO_PIN_RESET)
+#define OLED_W_DC(v)   HAL_GPIO_WritePin(GPIOA, GPIO_PIN_3, (v) ? GPIO_PIN_SET : GPIO_PIN_RESET)
+#define OLED_W_RES(v)  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_2, (v) ? GPIO_PIN_SET : GPIO_PIN_RESET)
 
-#define OLED_MOSI_H()  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_7, GPIO_PIN_SET)
-#define OLED_MOSI_L()  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_7, GPIO_PIN_RESET)
-
-#define OLED_CS_H()    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_4, GPIO_PIN_SET)
-#define OLED_CS_L()    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_4, GPIO_PIN_RESET)
-
-#define OLED_DC_H()    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_3, GPIO_PIN_SET)
-#define OLED_DC_L()    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_3, GPIO_PIN_RESET)
-
-#define OLED_RES_H()   HAL_GPIO_WritePin(GPIOA, GPIO_PIN_2, GPIO_PIN_SET)
-#define OLED_RES_L()   HAL_GPIO_WritePin(GPIOA, GPIO_PIN_2, GPIO_PIN_RESET)
-
-static void OLED_SPI_WriteByte(uint8_t b)   // 模式0：高位先行，SCK上升沿采样
+/* ---------- 字节传输：SPI 模式 0，MSB first ---------- */
+static void OLED_SendByte(uint8_t Byte)
 {
-    for (uint8_t i = 0; i < 8; i++) {
-        (b & 0x80) ? OLED_MOSI_H() : OLED_MOSI_L();
-        b <<= 1;
-        OLED_SCK_L(); Delay_us(5);
-        OLED_SCK_H(); Delay_us(5);
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        OLED_W_MOSI(Byte & 0x80);
+        Byte <<= 1;
+        OLED_W_SCK(0); Delay_us(10);
+        OLED_W_SCK(1); Delay_us(10);
     }
 }
 
-static void OLED_WriteCmd(uint8_t c)   { OLED_DC_L(); OLED_CS_L(); OLED_SPI_WriteByte(c); OLED_CS_H(); }
-static void OLED_WriteData(uint8_t d)  { OLED_DC_H(); OLED_CS_L(); OLED_SPI_WriteByte(d); OLED_CS_H(); }
-
-void OLED_Init(void)
+static void OLED_WriteCommand(uint8_t Command)
 {
-    OLED_RES_L(); Delay_ms(10);        // 复位脉冲，不可省
-    OLED_RES_H(); Delay_ms(20);
-
-    OLED_WriteCmd(0xAE);
-    OLED_WriteCmd(0xD5); OLED_WriteCmd(0x80);
-    OLED_WriteCmd(0xA8); OLED_WriteCmd(0x3F);
-    OLED_WriteCmd(0xD3); OLED_WriteCmd(0x00);
-    OLED_WriteCmd(0x40);
-    OLED_WriteCmd(0x8D); OLED_WriteCmd(0x14);   // ⚠️ 电荷泵，在 App Note 不在正文，漏了永远不亮
-    OLED_WriteCmd(0x20); OLED_WriteCmd(0x00);  // 水平寻址
-    OLED_WriteCmd(0xA1); OLED_WriteCmd(0xC8);
-    OLED_WriteCmd(0xDA); OLED_WriteCmd(0x12);
-    OLED_WriteCmd(0x81); OLED_WriteCmd(0xCF);
-    OLED_WriteCmd(0xA4); OLED_WriteCmd(0xA6);
-    OLED_WriteCmd(0xAF);
+    OLED_W_DC(0); OLED_W_CS(0);
+    OLED_SendByte(Command);
+    OLED_W_CS(1);
 }
 
-void OLED_Fill(uint8_t byte)           // 设置窗口后连续写1024字节
+static void OLED_WriteData(uint8_t Data)
 {
-    OLED_WriteCmd(0x21); OLED_WriteCmd(0); OLED_WriteCmd(127);
-    OLED_WriteCmd(0x22); OLED_WriteCmd(0); OLED_WriteCmd(7);
-    OLED_DC_H(); OLED_CS_L();
-    for (uint16_t i = 0; i < 1024; i++) OLED_SPI_WriteByte(byte);
-    OLED_CS_H();
+    OLED_W_DC(1); OLED_W_CS(0);
+    OLED_SendByte(Data);
+    OLED_W_CS(1);
+}
+
+/* ---------- 初始化（页寻址模式，命令表驱动） ---------- */
+void OLED_Init(void)
+{
+    const uint8_t InitCmd[] = {
+        0xAE,
+        0xD5, 0x80,
+        0xA8, 0x3F,
+        0xD3, 0x00,
+        0x40,
+        0xA1, 0xC8,
+        0xDA, 0x12,
+        0x81, 0xCF,
+        0xD9, 0xF1,
+        0x8D, 0x14,        // 电荷泵，不可删
+        0x20, 0x02,        // 页寻址模式（字符显示需要）
+        0xA4, 0xA6,
+        0xAF
+    };
+
+    OLED_W_RES(0); Delay_ms(20);
+    OLED_W_RES(1); Delay_ms(20);
+
+    for (uint8_t i = 0; i < sizeof(InitCmd); i++)
+        OLED_WriteCommand(InitCmd[i]);
+}
+
+/* ---------- 光标：页 + 列 ---------- */
+void OLED_SetCursor(uint8_t Page, uint8_t X)
+{
+    OLED_WriteCommand(0xB0 | Page);
+    OLED_WriteCommand(0x10 | ((X & 0xF0) >> 4));
+    OLED_WriteCommand(0x00 | (X & 0x0F));
+}
+
+/* ---------- 整屏填充（页寻址版：逐页连写128字节） ---------- */
+void OLED_Fill(uint8_t byte)
+{
+    for (uint8_t page = 0; page < 8; page++)
+    {
+        OLED_SetCursor(page, 0);
+        OLED_W_DC(1); OLED_W_CS(0);
+        for (uint16_t i = 0; i < 128; i++) OLED_SendByte(byte);
+        OLED_W_CS(1);
+    }
 }
 
 void OLED_Clear(void)
@@ -62,24 +85,39 @@ void OLED_Clear(void)
     OLED_Fill(0x00);
 }
 
-static uint8_t OLED_GRAM[8][128];   // 8 页 x 128 列 = 1024 字节
+/* ---------- 字符与数字（Column 为字符序号 1~16） ---------- */
+extern const uint8_t OLED_F8x16[][16];
 
-void OLED_ShowPixel(uint8_t x, uint8_t y, uint8_t on)
+void OLED_ShowChar(uint8_t Line, uint8_t Column, char Char)
 {
-    if (x >= 128 || y >= 64) return;
-    uint8_t page = y / 8;
-    uint8_t bit  = y % 8;          // D0=顶行，所以 bit 就是 y%8，不用翻转
-    if (on) OLED_GRAM[page][x] |=  (1 << bit);
-    else    OLED_GRAM[page][x] &= ~(1 << bit);
+    const uint8_t *p = OLED_F8x16[Char - ' '];
+
+    OLED_SetCursor((Line - 1) * 2,     (Column - 1) * 8);
+    for (uint8_t i = 0; i < 8; i++)
+        OLED_WriteData(p[i * 2]);        // 偶索引=各列高字节=上半页，直接用
+
+    OLED_SetCursor((Line - 1) * 2 + 1, (Column - 1) * 8);
+    for (uint8_t i = 0; i < 8; i++)
+        OLED_WriteData(p[i * 2 + 1]);    // 奇索引=各列低字节=下半页
 }
 
-void OLED_Refresh(void)
+void OLED_ShowString(uint8_t Line, uint8_t Column, char *String)
 {
-    OLED_WriteCmd(0x21); OLED_WriteCmd(0); OLED_WriteCmd(127);
-    OLED_WriteCmd(0x22); OLED_WriteCmd(0); OLED_WriteCmd(7);
-    OLED_DC_H(); OLED_CS_L();
-    for (uint8_t page = 0; page < 8; page++)
-        for (uint8_t x = 0; x < 128; x++)
-            OLED_SPI_WriteByte(OLED_GRAM[page][x]);
-    OLED_CS_H();
+    while (*String)
+    {
+        OLED_ShowChar(Line, Column, *String++);
+        Column++;
+    }
+}
+
+void OLED_ShowNum(uint8_t Line, uint8_t Column, uint32_t Number, uint8_t Length)
+{
+    uint32_t divisor = 1;
+    for (uint8_t i = 1; i < Length; i++) divisor *= 10;
+
+    while (Length--)
+    {
+        OLED_ShowChar(Line, Column++, '0' + (Number / divisor) % 10);
+        divisor /= 10;
+    }
 }

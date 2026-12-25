@@ -425,6 +425,11 @@
               <FileType>5</FileType>
               <FilePath>..\Hardware\SHT30.h</FilePath>
             </File>
+            <File>
+              <FileName>OLED_Font.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Hardware\OLED_Font.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

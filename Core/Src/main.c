@@ -93,7 +93,6 @@ int main(void)
   MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
 	OLED_Init();
-	
 	SHT30_BusUnlock();          // 硬 I2C 上电清总线，放最前面
 	OLED_Clear();
   
@@ -109,9 +108,23 @@ int main(void)
   {
 	 if (SHT30_ReadData(&temp, &humi) == 0)
     {
-        // temp/humi 有效；接 OLED 后这里 ShowNum 上屏
+        int32_t t = (int32_t)(temp * 10 + (temp >= 0 ? 0.5f : -0.5f));
+		uint32_t h = (uint32_t)(humi + 0.5f);
+		/* 第 1 行：温度 */
+		OLED_ShowString(1, 1, "Temp:");
+		if (t < 0) { OLED_ShowChar(1, 6, '-'); t = -t; }
+		OLED_ShowNum(1, 7, t / 10, 2);
+		OLED_ShowChar(1, 9, '.');
+		OLED_ShowNum(1, 10, t % 10, 1);
+		OLED_ShowChar(1, 11, 'C');
+		
+		/* 第 2 行：湿度 */
+		OLED_ShowString(2, 1, "Humi:");
+		OLED_ShowNum(2, 6, h, 2);
+		OLED_ShowChar(2, 8, '%');
     }
-    Delay_ms(1000);
+	Delay_ms(1000);
+    
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
